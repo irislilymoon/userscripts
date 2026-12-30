@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Bilibili 去广告与推广（整合重构版）
 // @namespace    http://tampermonkey.net/
-// @version      2.1.3
+// @version      2.2.0
 // @description  整合去除首页瀑布流广告卡、推广板块楼层、详情页广告与小火箭推广、固定悬浮广告，并拦截 B 站 AdGuard/AdBlock 灰色占位样式与检测提示；修复去楼层后的网格错位。单独使用或与 AdGuard/AdBlock 同时启用均生效。
 // @match        https://www.bilibili.com/*
 // @match        https://search.bilibili.com/*
@@ -59,7 +59,7 @@ html body .container.is-version8 > .feed-card {
     '.video-card-ad-small, .video-page-special-card-small, .fixed-card, .fixed-card-inner, .palette-button-adcard, ' +
     '.video-resource-list, .video-resource-card';
 
-  window.__biliCleanV = '2.1.3';
+  window.__biliCleanV = '2.2.0';
 
   function ensureStyle() {
     if (document.getElementById('bili-clean-style')) return;
@@ -136,7 +136,7 @@ html body .container.is-version8 > .feed-card {
   }
 
   function hasAdLabel(root) {
-    const nodes = root.querySelectorAll('.bili-video-card__stats--text, .badge-text');
+    const nodes = root.querySelectorAll('.bili-video-card__stats--ad, .bili-video-card__info--ad, .bili-video-card__stats--text, .badge-text');
     for (let i = 0; i < nodes.length; i++) {
       if (AD_WORDS.has(nodes[i].textContent.trim())) return true;
     }
@@ -155,7 +155,8 @@ html body .container.is-version8 > .feed-card {
   }
 
   function isAdCard(card, requireCmText) {
-    if (card.querySelector('.bili-video-card__skeleton')) return false;
+    const sk = card.querySelector('.bili-video-card__skeleton');
+    if (sk && !sk.classList.contains('hide')) return false;
     if (requireCmText ? hasCmLinkWithText(card) : hasRealAdLink(card)) return true;
     if (hasAdLabel(card)) return true;
     if (hasAdSvg(card)) return true;
@@ -198,6 +199,21 @@ html body .container.is-version8 > .feed-card {
     }
   }
 
+  // 搜索结果页：广告卡（cm.bilibili.com 跳转 + “广告”角标）内层常被广告插件隐藏成空壳，
+  // 但外层列容器仍占位形成白块；这里直接隐藏整列，让网格自动回流。
+  function scanSearchCards() {
+    const cards = document.querySelectorAll('.video-list .bili-video-card');
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      if (card.closest('.' + HIDE_CLASS)) continue;
+      if (isAdCard(card, true)) {
+        const item = card.closest('.video-list-item') ||
+          (card.parentElement && card.parentElement.parentElement && card.parentElement.parentElement.classList.contains('video-list') ? card.parentElement : card);
+        hideInline(item);
+      }
+    }
+  }
+
   function scanSlots() {
     const nodes = document.querySelectorAll(INLINE_HIDE_SELECTOR);
     for (let i = 0; i < nodes.length; i++) hideInline(nodes[i]);
@@ -212,6 +228,7 @@ html body .container.is-version8 > .feed-card {
     disableAntiAdblockStyles();
     scanSlots();
     scanHomeGrid();
+    scanSearchCards();
     scanDetailCards();
   }
 
